@@ -134,6 +134,11 @@ else if (cmd === 'post') {
   const q = item(id, dir), bytes = q.files.map(f => readFileSync(f));
   if (!bytes.length || bytes.some(b => b.length < 50000)) throw new Error('Files missing or broken for ' + id);
   const e = log.find(x => x.id === id) || start(id), cache = {}, jobs = jobsFor(q.kind);
+  // META_PAGE_TOKEN may be a long-lived user token: swap it for the page's own token (hidden in the log)
+  if (E.META_PAGE_TOKEN && E.FB_PAGE_ID) try {
+    const { j } = await call(`${G}/${E.FB_PAGE_ID}?fields=access_token`, { headers: { Authorization: `Bearer ${E.META_PAGE_TOKEN}` } });
+    if (j.access_token) { if (E.GITHUB_ACTIONS) console.log('::add-mask::' + j.access_token); E.META_PAGE_TOKEN = j.access_token; }
+  } catch (err) { console.log('page token lookup skipped:', err.message); }
   if (!jobs.length) console.log(id, 'skipped: no platform is connected yet');
   else if (!log.includes(e)) { log.push(e); save(); }
   for (const [name, , fn] of jobs) {
