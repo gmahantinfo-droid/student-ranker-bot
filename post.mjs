@@ -94,19 +94,26 @@ async function instagram(q, file, cache) {
     await igReady(c, t);
     return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: c }))).j.id;
   }
-  if (cache.fbVideo) { // Instagram refuses some direct uploads, so give it the public copy on Facebook
-    let src;
-    for (let i = 0; i < 40 && !src; i++) { src = (await call(`${G}/${cache.fbVideo}?fields=source`, { headers: { Authorization: `Bearer ${t}` } })).j.source; if (!src) await sleep(8000); }
-    if (src) {
-      const c = (await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', video_url: src, caption: q.caption, share_to_feed: 'true' }))).j.id;
-      await igReady(c, t);
-      return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: c }))).j.id;
-    }
+  // 1) direct upload of our own file (now encoded 48 kHz AAC, H.264 high@4.2, as Instagram asks)
+  try {
+    const { j } = await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', upload_type: 'resumable', caption: q.caption, share_to_feed: 'true' }));
+    await upload(j.uri || `https://rupload.facebook.com/ig-api-upload/${V}/${j.id}`, t, file);
+    await igReady(j.id, t);
+    return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: j.id }))).j.id;
+  } catch (e) {
+    if (!cache.fbVideo) throw e;
+    console.log('Instagram direct upload failed, trying the Facebook copy:', e.message);
   }
-  const { j } = await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', upload_type: 'resumable', caption: q.caption, share_to_feed: 'true' }));
-  await upload(j.uri || `https://rupload.facebook.com/ig-api-upload/${V}/${j.id}`, t, file);
-  await igReady(j.id, t);
-  return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: j.id }))).j.id;
+  // 2) give Instagram the public copy on Facebook, but only after Facebook has finished processing it
+  let src;
+  for (let i = 0; i < 60 && !src; i++) {
+    const v = (await call(`${G}/${cache.fbVideo}?fields=source,status`, { headers: { Authorization: `Bearer ${t}` } })).j;
+    if (v.status?.video_status === 'ready' && v.source) src = v.source; else await sleep(10000);
+  }
+  if (!src) throw new Error('Facebook copy not ready for Instagram');
+  const c = (await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', video_url: src, caption: q.caption, share_to_feed: 'true' }))).j.id;
+  await igReady(c, t);
+  return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: c }))).j.id;
 }
 
 const fbText = q => q.caption.replace(' (लिंक bio में)', '') + `\n\n${STORE}`;
