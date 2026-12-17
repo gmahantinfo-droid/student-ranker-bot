@@ -30,8 +30,8 @@ function item(id, dir) {
 }
 
 const JOBS = [
+  ['facebook', ['META_PAGE_TOKEN', 'FB_PAGE_ID'], facebook], // first: Instagram takes the reel from Facebook's copy
   ['instagram', ['META_PAGE_TOKEN', 'IG_USER_ID', 'FB_PAGE_ID'], instagram],
-  ['facebook', ['META_PAGE_TOKEN', 'FB_PAGE_ID'], facebook],
   ['youtube', ['YT_CLIENT_ID', 'YT_CLIENT_SECRET', 'YT_REFRESH_TOKEN'], youtube]];
 // notes are pictures, so they do not go to YouTube
 const jobsFor = kind => JOBS.filter(([n, need]) => !(kind === 'note' && n === 'youtube') && need.every(k => E[k]));
@@ -94,6 +94,15 @@ async function instagram(q, file, cache) {
     await igReady(c, t);
     return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: c }))).j.id;
   }
+  if (cache.fbVideo) { // Instagram refuses some direct uploads, so give it the public copy on Facebook
+    let src;
+    for (let i = 0; i < 40 && !src; i++) { src = (await call(`${G}/${cache.fbVideo}?fields=source`, { headers: { Authorization: `Bearer ${t}` } })).j.source; if (!src) await sleep(8000); }
+    if (src) {
+      const c = (await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', video_url: src, caption: q.caption, share_to_feed: 'true' }))).j.id;
+      await igReady(c, t);
+      return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: c }))).j.id;
+    }
+  }
   const { j } = await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', upload_type: 'resumable', caption: q.caption, share_to_feed: 'true' }));
   await upload(j.uri || `https://rupload.facebook.com/ig-api-upload/${V}/${j.id}`, t, file);
   await igReady(j.id, t);
@@ -143,6 +152,7 @@ else if (cmd === 'post') {
   else if (!log.includes(e)) { log.push(e); save(); }
   for (const [name, , fn] of jobs) {
     if (e[name]) { console.log(id, name, 'already posted'); continue; }
+    if (q.kind === 'reel' && e.facebook) cache.fbVideo = e.facebook;
     try { e[name] = await fn(q, bytes[0], cache); save(); console.log(id, name, 'posted', e[name]); }
     catch (err) { process.exitCode = 1; console.log(`::error::${id} ${name} failed: ${err.message}`); }
   }
