@@ -1,0 +1,53 @@
+name: Bot
+on:
+  schedule:
+    - cron: '7,37 * * * *'  # twice an hour, because GitHub sometimes skips or delays a start; a post that is done is not repeated
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'test = only make one note and one reel to look at; post = post what is due now'
+        type: choice
+        options: ['test', 'post']
+        default: 'test'
+permissions:
+  contents: write
+concurrency: bot
+jobs:
+  post:
+    if: github.event_name == 'workflow_dispatch' || vars.AUTO_POST == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.ref_name }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - id: t
+        run: |
+          if [ "${{ inputs.mode }}" = test ]; then ids="n1 r1"; else ids="$(node post.mjs todo)"; fi
+          echo "Due: ${ids:-nothing}"; echo "ids=$ids" >> "$GITHUB_OUTPUT"
+      - if: contains(steps.t.outputs.ids, 'r')
+        uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - if: contains(steps.t.outputs.ids, 'r')
+        run: pip install -q edge-tts==7.3.1 numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - if: inputs.mode == 'test'
+        run: node auto.mjs n1 out/n1 && node auto.mjs r1 out/r1
+      - if: inputs.mode == 'test'
+        uses: actions/upload-artifact@v4
+        with: { name: sample, path: out, retention-days: 3 }
+      - if: inputs.mode != 'test' && steps.t.outputs.ids != ''
+        run: bash run.sh
+      - if: always()
+        run: |
+          git diff --quiet posted.json && exit 0
+          git config user.name posts-bot && git config user.email posts-bot@users.noreply.github.com
+          git commit -qm "Posted" posted.json && git pull -q --rebase && git push -q
