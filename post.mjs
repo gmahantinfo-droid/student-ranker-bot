@@ -1,0 +1,144 @@
+// Posts to Instagram, Facebook and YouTube with their official APIs.
+//   node post.mjs todo            -> ids that are due now: automatic notes (n5) and reels (r5) as bot.json says, and planned items from plan*.json
+//   node post.mjs post <id> [dir] -> posts (automatic ones from the folder auto.mjs made); a platform without its secrets is skipped
+//   node post.mjs fail <id>       -> an automatic item could not be made: the next run goes on to the next one
+// posted.json remembers what went where, so nothing is posted twice.
+import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const BOT = JSON.parse(readFileSync(join(here, 'bot.json'), 'utf8')); // hours between two posts
+const LOG = join(here, 'posted.json');
+const log = existsSync(LOG) ? JSON.parse(readFileSync(LOG, 'utf8')) : [];
+const FROM = '2026-12-28'; // everything planned before this day is already scheduled by hand
+const LATE = 6; // hours; a missed post older than this is dropped
+const plan = readdirSync(here).filter(f => /^plan\d*\.json$/.test(f)).flatMap(f => JSON.parse(readFileSync(join(here, f), 'utf8'))).filter(x => x.date >= FROM);
+const now = process.env.NOW ? new Date(process.env.NOW) : new Date();
+const today = new Date(+now + 5.5 * 3600e3).toISOString().slice(0, 10); // India date
+const hoursLate = (d, t) => (now - new Date(`${d}T${t}:00+05:30`)) / 3600e3;
+const due = (d, t) => hoursLate(d, t) >= 0 && hoursLate(d, t) < LATE;
+const E = process.env, V = E.GRAPH_VERSION || 'v24.0', G = `https://graph.facebook.com/${V}`;
+const STORE = 'https://play.google.com/store/apps/details?id=com.edtech.studentranker';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const isAuto = id => /^[nr]\d+$/.test(id);
+function item(id, dir) {
+  if (isAuto(id)) { const m = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')); if (m.id !== id) throw new Error('Wrong folder for ' + id); return { ...m, files: m.files.map(f => resolve(dir, f)) }; }
+  const p = plan.find(x => x.id === id); if (!p) throw new Error('Unknown id ' + id);
+  return { ...p, files: p.files.map(f => { const up = join(here, `out/up/${id}.mp4`); return p.kind === 'reel' && existsSync(up) ? up : join(here, f); }) };
+}
+
+const JOBS = [
+  ['instagram', ['META_PAGE_TOKEN', 'IG_USER_ID', 'FB_PAGE_ID'], instagram],
+  ['facebook', ['META_PAGE_TOKEN', 'FB_PAGE_ID'], facebook],
+  ['youtube', ['YT_CLIENT_ID', 'YT_CLIENT_SECRET', 'YT_REFRESH_TOKEN'], youtube]];
+// notes are pictures, so they do not go to YouTube
+const jobsFor = kind => JOBS.filter(([n, need]) => !(kind === 'note' && n === 'youtube') && need.every(k => E[k]));
+
+const slot = hours => Math.floor((+now / 3600e3 + 5.5) / hours); // counted in India hours: every 3 hours = 0, 3, 6 ... o'clock
+function todo() {
+  const left = (id, kind) => { const e = log.find(x => x.id === id); return jobsFor(kind).some(([n]) => !e?.[n]); };
+  const ids = plan.filter(x => due(x.date, x.time) && left(x.id, x.kind)).map(x => x.id);
+  for (const [k, kind] of [['n', 'note'], ['r', 'reel']]) if (BOT[kind] && jobsFor(kind).length) {
+    const last = log.filter(x => isAuto(x.id) && x.id[0] === k).at(-1);
+    if (!last || last.slot < slot(BOT[kind])) ids.push(k + (last ? +last.id.slice(1) + 1 : 0)); // if one platform refused it, the next round brings a new one
+  }
+  return ids;
+}
+
+async function call(url, opt = {}) {
+  const r = await fetch(url, opt), text = await r.text();
+  let j; try { j = JSON.parse(text); } catch { j = { raw: text.slice(0, 300) }; }
+  // the address can hold a token, so only its path is ever printed
+  if (!r.ok || j.error) throw new Error(`${new URL(url).pathname}: ${r.status} ${JSON.stringify(j.error || j).slice(0, 500)}`);
+  return { j, r };
+}
+const form = (token, o) => ({ method: 'POST', body: new URLSearchParams({ access_token: token, ...o }) });
+const upload = (url, token, file) => call(url, { method: 'POST', body: file, headers: { Authorization: `OAuth ${token}`, offset: '0', file_size: String(file.length) } });
+
+// Instagram only takes pictures from a public address, so they are first put, unpublished, on the Facebook page.
+async function photo(file, cache) {
+  if (cache[file]) return cache[file];
+  const t = E.META_PAGE_TOKEN, b = new FormData();
+  b.append('access_token', t); b.append('published', 'false'); b.append('temporary', 'true');
+  b.append('source', new Blob([readFileSync(file)], { type: 'image/jpeg' }), 'page.jpg');
+  const { j } = await call(`${G}/${E.FB_PAGE_ID}/photos`, { method: 'POST', body: b });
+  const im = (await call(`${G}/${j.id}?fields=images`, { headers: { Authorization: `Bearer ${t}` } })).j.images;
+  return cache[file] = { id: j.id, url: im.sort((x, y) => y.width - x.width)[0].source };
+}
+
+async function igReady(id, t) {
+  for (let i = 0; ; i++) {
+    const s = (await call(`${G}/${id}?fields=status_code,status`, { headers: { Authorization: `Bearer ${t}` } })).j;
+    if (s.status_code === 'FINISHED') return;
+    if (s.status_code === 'ERROR' || i > 40) throw new Error('Instagram processing: ' + JSON.stringify(s));
+    await sleep(8000);
+  }
+}
+
+async function instagram(q, file, cache) {
+  const t = E.META_PAGE_TOKEN, u = E.IG_USER_ID;
+  if (q.kind === 'note' && q.files.length === 1) {
+    const c = (await call(`${G}/${u}/media`, form(t, { image_url: (await photo(q.files[0], cache)).url, caption: q.caption }))).j.id;
+    await igReady(c, t);
+    return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: c }))).j.id;
+  }
+  if (q.kind === 'note') {
+    const kids = [];
+    for (const f of q.files) {
+      const c = (await call(`${G}/${u}/media`, form(t, { image_url: (await photo(f, cache)).url, is_carousel_item: 'true' }))).j.id;
+      await igReady(c, t); kids.push(c);
+    }
+    const c = (await call(`${G}/${u}/media`, form(t, { media_type: 'CAROUSEL', children: kids.join(','), caption: q.caption }))).j.id;
+    await igReady(c, t);
+    return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: c }))).j.id;
+  }
+  const { j } = await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', upload_type: 'resumable', caption: q.caption, share_to_feed: 'true' }));
+  await upload(j.uri || `https://rupload.facebook.com/ig-api-upload/${V}/${j.id}`, t, file);
+  await igReady(j.id, t);
+  return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: j.id }))).j.id;
+}
+
+const fbText = q => q.caption.replace(' (लिंक bio में)', '') + `\n\n${STORE}`;
+async function facebook(q, file, cache) {
+  const t = E.META_PAGE_TOKEN, p = E.FB_PAGE_ID;
+  if (q.kind === 'note') {
+    const o = { message: fbText(q) };
+    for (const [i, f] of q.files.entries()) o[`attached_media[${i}]`] = JSON.stringify({ media_fbid: (await photo(f, cache)).id });
+    return (await call(`${G}/${p}/feed`, form(t, o))).j.id;
+  }
+  const { j } = await call(`${G}/${p}/video_reels`, form(t, { upload_phase: 'start' }));
+  await upload(j.upload_url, t, file);
+  await call(`${G}/${p}/video_reels`, form(t, { upload_phase: 'finish', video_id: j.video_id, video_state: 'PUBLISHED', description: fbText(q) }));
+  return j.video_id;
+}
+
+async function youtube(q, file) {
+  const { j } = await call('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({
+    client_id: E.YT_CLIENT_ID, client_secret: E.YT_CLIENT_SECRET, refresh_token: E.YT_REFRESH_TOKEN, grant_type: 'refresh_token' }) });
+  const { r } = await call('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
+    method: 'POST', headers: { Authorization: `Bearer ${j.access_token}`, 'Content-Type': 'application/json', 'X-Upload-Content-Type': 'video/mp4', 'X-Upload-Content-Length': String(file.length) },
+    body: JSON.stringify({ snippet: { title: q.title, description: q.youtube, categoryId: '27', defaultLanguage: 'hi' },
+      status: { privacyStatus: 'public', selfDeclaredMadeForKids: false } }) });
+  const v = (await call(r.headers.get('location'), { method: 'PUT', headers: { 'Content-Type': 'video/mp4' }, body: file })).j;
+  if (v.status?.privacyStatus !== 'public') console.log('::warning::YouTube kept the video', v.status?.privacyStatus);
+  return v.id;
+}
+
+const [cmd, id, dir] = process.argv.slice(2), save = () => writeFileSync(LOG, JSON.stringify(log.slice(-3000), null, 1) + '\n');
+const start = id => ({ date: today, id, ...(isAuto(id) && { slot: slot(BOT[id[0] === 'n' ? 'note' : 'reel']) }) });
+if (cmd === 'todo') console.log(todo().join(' '));
+else if (cmd === 'fail') { if (!log.some(x => x.id === id)) { log.push({ ...start(id), failed: true }); save(); } }
+else if (cmd === 'post') {
+  const q = item(id, dir), bytes = q.files.map(f => readFileSync(f));
+  if (!bytes.length || bytes.some(b => b.length < 50000)) throw new Error('Files missing or broken for ' + id);
+  const e = log.find(x => x.id === id) || start(id), cache = {}, jobs = jobsFor(q.kind);
+  if (!jobs.length) console.log(id, 'skipped: no platform is connected yet');
+  else if (!log.includes(e)) { log.push(e); save(); }
+  for (const [name, , fn] of jobs) {
+    if (e[name]) { console.log(id, name, 'already posted'); continue; }
+    try { e[name] = await fn(q, bytes[0], cache); save(); console.log(id, name, 'posted', e[name]); }
+    catch (err) { process.exitCode = 1; console.log(`::error::${id} ${name} failed: ${err.message}`); }
+  }
+} else { console.error('Use: todo | post <id> [dir] | fail <id>'); process.exitCode = 2; }
