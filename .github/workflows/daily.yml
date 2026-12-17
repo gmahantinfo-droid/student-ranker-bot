@@ -5,18 +5,19 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'test = only make one note and one reel to look at; post = post what is due now'
+        description: 'test = only make one note and one reel to look at; post = post what is due now; loop = keep posting for about 5.5 hours, then start the next loop'
         type: choice
-        options: ['test', 'post']
+        options: ['test', 'post', 'loop']
         default: 'test'
 permissions:
   contents: write
+  actions: write
 concurrency: bot
 jobs:
   post:
     if: github.event_name == 'workflow_dispatch' || vars.AUTO_POST == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 355
     env:
       META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
       IG_USER_ID: ${{ secrets.IG_USER_ID }}
@@ -32,7 +33,7 @@ jobs:
         with: { node-version: 24 }
       - id: t
         run: |
-          if [ "${{ inputs.mode }}" = test ]; then ids="n1 r1"; else ids="$(node post.mjs todo)"; fi
+          if [ "${{ inputs.mode }}" = test ]; then ids="n1 r1"; elif [ "${{ inputs.mode }}" = loop ]; then ids="r loop"; else ids="$(node post.mjs todo)"; fi
           echo "Due: ${ids:-nothing}"; echo "ids=$ids" >> "$GITHUB_OUTPUT"
       - if: contains(steps.t.outputs.ids, 'r')
         uses: actions/setup-python@v5
@@ -44,8 +45,24 @@ jobs:
       - if: inputs.mode == 'test'
         uses: actions/upload-artifact@v4
         with: { name: sample, path: out, retention-days: 3 }
-      - if: inputs.mode != 'test' && steps.t.outputs.ids != ''
+      - if: inputs.mode != 'test' && inputs.mode != 'loop' && steps.t.outputs.ids != ''
         run: bash run.sh
+      # GitHub's timer often skips hours, so this mode stays awake: every 10 minutes it posts what is due,
+      # and after about 5.5 hours it starts the next loop itself (public repos have no minute limit).
+      - if: inputs.mode == 'loop'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          git config user.name posts-bot && git config user.email posts-bot@users.noreply.github.com
+          end=$((SECONDS + 19500))
+          while [ $SECONDS -lt $end ]; do
+            git pull -q --rebase || true
+            if [ -n "$(node post.mjs todo)" ]; then
+              bash run.sh || echo "round had a problem"
+              git diff --quiet posted.json || { git commit -qm "Posted" posted.json && git pull -q --rebase && git push -q; } || echo "push failed"
+            fi
+            sleep 600
+          done
+          gh workflow run daily.yml --ref "${{ github.ref_name }}" -f mode=loop
       - if: always()
         run: |
           git diff --quiet posted.json && exit 0
