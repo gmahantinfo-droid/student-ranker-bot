@@ -38,8 +38,8 @@ export async function withPage(file, width, height, job, scale = 1) {
 
 export async function film({ run, shot }, seconds, audio, out, fps = 30) {
   const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', '-i', audio,
-    '-vf', 'scale=in_range=full:out_range=tv:flags=lanczos,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-color_range', 'tv',
-    '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+    '-vf', 'scale=in_range=full:out_range=tv:flags=lanczos,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-profile:v', 'high', '-level', '4.2', '-g', '60', '-color_range', 'tv',
+    '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-shortest', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = once(ff, 'close'), n = Math.ceil(seconds * fps), t0 = Date.now();
   for (let f = 0; f < n; f++) { await run(`draw(${f / fps})`); if (!ff.stdin.write(await shot())) await once(ff.stdin, 'drain'); }
   ff.stdin.end(); const [code] = await done; if (code) throw new Error('ffmpeg failed ' + code);
