@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TOPICS } from './topics.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BOT = JSON.parse(readFileSync(join(here, 'bot.json'), 'utf8')); // hours between two posts
@@ -22,7 +23,7 @@ const E = process.env, V = E.GRAPH_VERSION || 'v24.0', G = `https://graph.facebo
 const STORE = 'https://play.google.com/store/apps/details?id=com.edtech.studentranker';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const isAuto = id => /^[nr]\d+$/.test(id);
+const isAuto = id => /^[nrcv]\d+$/.test(id); // n note, r quiz reel, c lesson in ten pictures, v lesson video
 function item(id, dir) {
   if (isAuto(id)) { const m = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')); if (m.id !== id) throw new Error('Wrong folder for ' + id); return { ...m, files: m.files.map(f => resolve(dir, f)) }; }
   const p = plan.find(x => x.id === id); if (!p) throw new Error('Unknown id ' + id);
@@ -42,7 +43,13 @@ function todo() {
   const ids = plan.filter(x => due(x.date, x.time) && left(x.id, x.kind)).map(x => x.id);
   for (const [k, kind] of [['n', 'note'], ['r', 'reel']]) if (BOT[kind] && jobsFor(kind).length) {
     const last = log.filter(x => isAuto(x.id) && x.id[0] === k).at(-1);
-    if (!last || last.slot < slot(BOT[kind])) ids.push(k + (last ? +last.id.slice(1) + 1 : 0)); // if one platform refused it, the next round brings a new one
+    if (!last || Math.floor(last.slot * (last.every || { n: 1, r: 3 }[k]) / BOT[kind]) < slot(BOT[kind])) ids.push(k + (last ? +last.id.slice(1) + 1 : 0)); // if one platform refused it, the next round brings a new one
+  }
+  // lessons: one topic a day from BOT.lessons.start; c5 and v5 are the pictures and the video of day 5. A failed one is tried again, up to 4 times, an hour apart.
+  const L = BOT.lessons, day = L ? Math.round((new Date(today) - new Date(L.start)) / 864e5) + 1 : 0;
+  if (day >= 1 && day <= TOPICS.length) for (const [k, kind, t] of [['c', 'note', L.pictures], ['v', 'reel', L.video]]) {
+    const id = k + day, e = log.find(x => x.id === id), late = hoursLate(today, t);
+    if (late >= 0 && left(id, kind) && jobsFor(kind).length && (e?.tries || 0) < 4 && (!e?.last || +now - e.last > 3300e3)) ids.push(id);
   }
   return ids;
 }
@@ -77,7 +84,15 @@ async function igReady(id, t) {
   }
 }
 
+// Instagram often answers 2207076 (upload failed) for a good file, and the next try works. So a reel gets several tries.
 async function instagram(q, file, cache) {
+  if (q.kind !== 'reel') return instagramOnce(q, file, cache);
+  for (let n = 1; ; n++) try { return await instagramOnce(q, file, cache); } catch (e) {
+    if (n >= 4 || !/2207076|2207001|2207003|2207020|2207032|2207053|processing|not ready/.test(e.message)) throw e;
+    console.log(`Instagram try ${n} failed, again in ${n} min:`, e.message.slice(0, 200)); await sleep(n * 60e3);
+  }
+}
+async function instagramOnce(q, file, cache) {
   const t = E.META_PAGE_TOKEN, u = E.IG_USER_ID;
   if (q.kind === 'note' && q.files.length === 1) {
     const c = (await call(`${G}/${u}/media`, form(t, { image_url: (await photo(q.files[0], cache)).url, caption: q.caption }))).j.id;
@@ -143,8 +158,9 @@ async function youtube(q, file) {
 }
 
 const [cmd, id, dir] = process.argv.slice(2), save = () => writeFileSync(LOG, JSON.stringify(log.slice(-3000), null, 1) + '\n');
-const start = id => ({ date: today, id, ...(isAuto(id) && { slot: slot(BOT[id[0] === 'n' ? 'note' : 'reel']) }) });
+const start = id => ({ date: today, id, ...(/^[nr]\d/.test(id) && { slot: slot(BOT[id[0] === 'n' ? 'note' : 'reel']), every: BOT[id[0] === 'n' ? 'note' : 'reel'] }) });
 if (cmd === 'todo') console.log(todo().join(' '));
+else if (cmd === 'fail' && /^[cv]/.test(id)) { const e = log.find(x => x.id === id) || start(id); if (!log.includes(e)) log.push(e); e.tries = (e.tries || 0) + 1; e.last = +now; save(); }
 else if (cmd === 'fail') { if (!log.some(x => x.id === id)) { log.push({ ...start(id), failed: true }); save(); } }
 else if (cmd === 'post') {
   const q = item(id, dir), bytes = q.files.map(f => readFileSync(f));
@@ -157,6 +173,7 @@ else if (cmd === 'post') {
   } catch (err) { console.log('page token lookup skipped:', err.message); }
   if (!jobs.length) console.log(id, 'skipped: no platform is connected yet');
   else if (!log.includes(e)) { log.push(e); save(); }
+  if (/^[cv]/.test(id) && jobs.length) { e.tries = (e.tries || 0) + 1; e.last = Date.now(); save(); }
   for (const [name, , fn] of jobs) {
     if (e[name]) { console.log(id, name, 'already posted'); continue; }
     if (q.kind === 'reel' && e.facebook) cache.fbVideo = e.facebook;
