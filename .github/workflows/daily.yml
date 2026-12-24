@@ -5,14 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'test = only make one note and one reel to look at; post = post what is due now; loop = keep posting for about 5.5 hours, then start the next loop'
+        description: 'test = only make one lesson (pictures and video) to look at; post = post what is due now; loop = keep posting for about 5.5 hours, then start the next loop'
         type: choice
         options: ['test', 'post', 'loop']
         default: 'test'
 permissions:
   contents: write
   actions: write
-concurrency: bot
+concurrency: ${{ inputs.mode == 'test' && 'bot-test' || 'bot' }}
 jobs:
   post:
     if: github.event_name == 'workflow_dispatch' || vars.AUTO_POST == 'true'
@@ -33,15 +33,15 @@ jobs:
         with: { node-version: 24 }
       - id: t
         run: |
-          if [ "${{ inputs.mode }}" = test ]; then ids="n1 r1"; elif [ "${{ inputs.mode }}" = loop ]; then ids="r loop"; else ids="$(node post.mjs todo)"; fi
+          if [ "${{ inputs.mode }}" = test ]; then ids="r1 lessons"; elif [ "${{ inputs.mode }}" = loop ]; then ids="r loop"; else ids="$(node post.mjs todo)"; fi
           echo "Due: ${ids:-nothing}"; echo "ids=$ids" >> "$GITHUB_OUTPUT"
-      - if: contains(steps.t.outputs.ids, 'r')
+      - if: (contains(steps.t.outputs.ids, 'r') || contains(steps.t.outputs.ids, 'v') || contains(steps.t.outputs.ids, 'c'))
         uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - if: contains(steps.t.outputs.ids, 'r')
-        run: pip install -q edge-tts==7.3.1 numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - if: (contains(steps.t.outputs.ids, 'r') || contains(steps.t.outputs.ids, 'v') || contains(steps.t.outputs.ids, 'c'))
+        run: pip install -q edge-tts==7.3.1 numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-color-emoji
       - if: inputs.mode == 'test'
-        run: node auto.mjs n1 out/n1 && node auto.mjs r1 out/r1
+        run: node make_topic.mjs c1 out/c1 && node make_topic.mjs v1 out/v1
       - if: inputs.mode == 'test'
         uses: actions/upload-artifact@v4
         with: { name: sample, path: out, retention-days: 3 }
