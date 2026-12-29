@@ -66,7 +66,7 @@ async function igReady(id, t) {
   for (let i = 0; ; i++) {
     const s = (await call(`${G}/${id}?fields=status_code,status`, { headers: { Authorization: `Bearer ${t}` } })).j;
     if (s.status_code === 'FINISHED') return;
-    if (s.status_code === 'ERROR' || i > 40) throw new Error('Instagram processing: ' + JSON.stringify(s));
+    if (s.status_code === 'ERROR' || i > 90) throw new Error('Instagram processing: ' + JSON.stringify(s));
     await sleep(8000);
   }
 }
@@ -101,15 +101,23 @@ async function instagramOnce(q, file, cache) {
     await igReady(c, t);
     return publish(c, t);
   }
-  // 1) direct upload of our own file
+  // 1) a public address of our own on GitHub: the only way Instagram takes videos over about a minute (29 Dec 2026: 60 s went
+  //    directly, 90 s and more were always refused with ProcessingFailedError / 2207076, and 172 s from an address was fine)
+  if (E.GH_TOKEN && E.GITHUB_REPOSITORY) { let w; try {
+    w = await webFile(q.id, file);
+    const c = (await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', video_url: w.url, caption: q.caption, share_to_feed: 'true' }))).j.id;
+    await igReady(c, t);
+    return await publish(c, t);
+  } catch (e) { console.log('Instagram did not take the address on GitHub, trying a direct upload:', e.message); } finally { await w?.remove(); } }
+  // 2) direct upload of our own file
   try {
     const { j } = await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', upload_type: 'resumable', caption: q.caption, share_to_feed: 'true' }));
     await upload(j.uri || `https://rupload.facebook.com/ig-api-upload/${V}/${j.id}`, t, file);
     await igReady(j.id, t);
-    return publish(j.id, t);
+    return await publish(j.id, t);
   } catch (e) { console.log('Instagram direct upload failed, trying a copy on Facebook:', e.message); }
-  // 2) let Instagram fetch the film from Facebook: the post there if it is already out, or else a hidden copy that is only made for this
-  const own = !cache.fbVideo; if (own) cache.fbVideo = await fbVideo(file, { title: 'copy', published: 'false' }); let src;
+  // 3) let Instagram fetch the film from Facebook: the post there if it is already out, or else a hidden copy that is only made for this
+  if (!cache.fbVideo) cache.fbVideo = cache.hidden = await fbVideo(file, { title: 'copy', published: 'false' }); let src;
   for (let i = 0; i < 60 && !src; i++) {
     const v = (await call(`${G}/${cache.fbVideo}?fields=source,status`, { headers: { Authorization: `Bearer ${t}` } })).j;
     if (v.status?.video_status === 'ready' && v.source) src = v.source; else await sleep(10000);
@@ -118,6 +126,15 @@ async function instagramOnce(q, file, cache) {
   const c = (await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', video_url: src, caption: q.caption, share_to_feed: 'true' }))).j.id;
   await igReady(c, t);
   return publish(c, t);
+}
+
+// Puts a file for a few minutes on the releases page of this repository (free, public) and takes it away again.
+async function webFile(id, file) {
+  const A = `https://api.github.com/repos/${E.GITHUB_REPOSITORY}`, headers = { Authorization: `Bearer ${E.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'posts-bot' };
+  const tag = `video-${id}-${Date.now()}`, { j } = await call(A + '/releases', { method: 'POST', headers, body: JSON.stringify({ tag_name: tag, name: tag, body: 'Only here for a few minutes, for Instagram.', prerelease: true }) });
+  const remove = async () => { for (const p of [`/releases/${j.id}`, `/git/refs/tags/${tag}`]) await fetch(A + p, { method: 'DELETE', headers }).catch(() => {}); };
+  try { return { url: (await call(j.upload_url.replace(/\{.*/, '') + '?name=video.mp4', { method: 'POST', headers: { ...headers, 'Content-Type': 'video/mp4' }, body: file })).j.browser_download_url, remove }; }
+  catch (e) { await remove(); throw e; }
 }
 
 // the reels address of Facebook takes 90 seconds at most; the normal video address has no such limit
@@ -173,4 +190,5 @@ else if (cmd === 'post') {
     catch (err) { process.exitCode = 1; console.log(`::error::${id} ${n} failed: ${err.message}`); }
     save();
   }
+  if (cache.hidden) await call(`${G}/${cache.hidden}`, { method: 'DELETE', headers: { Authorization: `Bearer ${E.META_PAGE_TOKEN}` } }).catch(e => console.log('hidden copy stays:', e.message));
 } else { console.error('Use: todo | due <id> | wait | post <id> <dir> | fail <id>'); process.exitCode = 2; }
