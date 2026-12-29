@@ -1,14 +1,23 @@
 # Student Ranker — अपने आप चलने वाला बोट
 
-- हर घंटे एक नोट (Instagram, Facebook) और हर 6 घंटे में एक सवाल वाली रील (Instagram, Facebook, YouTube Shorts) ख़ुद बनाकर डालता है। समय बदलना हो तो `bot.json`।
-- **रोज़ का पाठ** (`topics/`, 91 टॉपिक, 26 दिसंबर 2026 से 26 मार्च 2027): सुबह 10 बजे 10 तस्वीरों में पूरा टॉपिक, शाम 6 बजे उसी का समझाने वाला वीडियो। शुरू की तारीख़ और समय `bot.json` के `lessons` में। नया टॉपिक जोड़कर `node make_topic.mjs check` चलाएँ।
-- सामान `bank.json` से आता है: 984 नोट्स, 981 रीलें। सब हो जाने पर पहले से दोबारा शुरू। ऐप में नए प्रश्न जुड़ें तो लैपटॉप पर `python gen_bank.py`।
-- `auto.mjs` बनाता है, `post.mjs` डालता है, `run.sh` एक पूरा चक्र है, `posted.json` याद रखता है कि क्या डल चुका।
-- `check_bank.mjs` देखता है कि कोई लिखावट कटती तो नहीं।
+रोज़ एक टॉपिक, तीन पोस्ट (भारत का समय, `bot.json` में):
 
-## चालू करना
-1. GitHub → Settings → Secrets and variables → Actions → **Secrets**: `META_PAGE_TOKEN`, `IG_USER_ID`, `FB_PAGE_ID`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`. ख़ुद भरें, किसी को न भेजें। जिसकी चाबी नहीं होगी, वह जगह छोड़ दी जाएगी।
-2. वहीं **Variables** में `AUTO_POST` = `true`। रोकने के लिए इसे हटा दें।
-3. एक बार तुरंत चलाना: Actions → Bot → Run workflow → `post` (सच में पोस्ट करता है) या `test` (सिर्फ़ नमूना बनाता है)।
+| क्या | Instagram | Facebook | YouTube |
+|---|---|---|---|
+| हाथ से लिखे नोट्स जैसी तस्वीरें, पूरा टॉपिक (2 से 10 पेज) | सुबह 5:00 | सुबह 7:30 | – |
+| उसी टॉपिक के 20 प्रश्न, वीडियो | सुबह 8:00 | सुबह 10:30 | दोपहर 1:00 |
+| उसी टॉपिक की डॉक्यूमेंट्री, वीडियो (3 मिनट तक) | दोपहर 3:30 | शाम 6:00 | रात 8:30 |
 
-आवाज़ `edge-tts` से आती है, जो Microsoft की अनौपचारिक मुफ़्त सेवा है; बंद हुई तो रीलें रुक जाएँगी।
+- 91 टॉपिक बारी-बारी से; सब हो जाने पर पहले से दोबारा, प्रश्नों के अगले सेट के साथ। शुरू की तारीख़ `bot.json` का `start` है।
+- सब कुछ मुफ़्त है: चित्र और पाठ `lessons/` में पहले से रखे हैं, आवाज़ `edge-tts` की है, बनाने का काम GitHub करता है। कोई AI क्रेडिट नहीं लगता।
+- `make.mjs` बनाता है (`notes.html`, `quiz.html`, `film.html`, `voice.py`), `post.mjs` डालता है, `run.sh` एक चक्र है, `posted.json` याद रखता है कि क्या डल चुका। जो जगह मना कर दे, वहाँ उसी दिन 10, 20, 40, 60… मिनट बाद फिर कोशिश होती है।
+
+## चालू और बंद
+1. GitHub → Settings → Secrets and variables → Actions → **Secrets**: `META_PAGE_TOKEN`, `IG_USER_ID`, `FB_PAGE_ID`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`. ख़ुद भरें, किसी को न भेजें। जिसकी चाबी नहीं होगी, वह जगह छोड़ दी जाएगी। `META_PAGE_TOKEN` 15 फ़रवरी 2027 से पहले नया करना है।
+2. **रोकना:** `bot.json` में `"on": false` करें, या Variables से `AUTO_POST` हटा दें। **चालू:** दोनों वापस, फिर Actions → Bot → Run workflow → `loop`।
+3. नमूना देखना (कुछ पोस्ट नहीं होता): Actions → Bot → Run workflow → `test`।
+
+## नया टॉपिक या प्रश्न (सिर्फ़ लैपटॉप पर)
+`topics/*.txt` में पाठ, `topics/match.txt` में उसके शब्द और चित्र, `topics/extra.txt` में छोटे प्रश्न। फिर `python build_lessons.py`, `python cut_pics.py`, `node check.mjs notes`, और `bash make_repo.sh`।
+
+आवाज़ `edge-tts` से आती है, जो Microsoft की अनौपचारिक मुफ़्त सेवा है; वह बंद हुई तो वीडियो रुक जाएँगे, नोट्स चलते रहेंगे।

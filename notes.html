@@ -1,0 +1,84 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:K;src:url(assets/Kalam-Regular.ttf)}@font-face{font-family:K;font-weight:700;src:url(assets/Kalam-Bold.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}html,body{width:1080px;height:1350px;overflow:hidden;background:#fff}
+body{font:400 28px/1.27 K,"Noto Color Emoji";color:#1c1c2b;position:relative}
+#pg{position:absolute;inset:0;background:#fffefb;overflow:hidden}
+.ruled #pg{background:repeating-linear-gradient(#fffefb 0 35px,#dbe7f6 35px 36.5px)}
+.ruled #pg:before{content:"";position:absolute;left:56px;top:0;bottom:0;width:2px;background:#f2a0a8}
+.wash{position:absolute;border-radius:50%;filter:blur(60px);opacity:.42}
+.hole{position:absolute;left:-14px;width:56px;height:22px}
+#top{position:absolute;left:22px;right:22px;top:12px}.ruled #top,.ruled .col{margin-left:22px}
+.ban{position:relative;height:236px}.ban .sc{position:absolute;top:0;width:350px;height:236px;object-fit:cover;object-position:50% 78%}
+.ban .sl{left:-22px;-webkit-mask:linear-gradient(90deg,#000 52%,#0000 98%),linear-gradient(#000 78%,#0000);-webkit-mask-composite:source-in}
+.ban .sr{right:-22px;-webkit-mask:linear-gradient(270deg,#000 52%,#0000 98%),linear-gradient(#000 78%,#0000);-webkit-mask-composite:source-in}
+.par{position:absolute;left:176px;right:176px;top:22px;height:176px}.par svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.par h1{position:absolute;inset:16px 40px 44px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:88px;line-height:.98;color:#6b1010;text-shadow:0 2px 0 #fff6,2px 3px 0 #0002;-webkit-text-stroke:1.4px #6b1010}
+.par h2{position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:27px;color:#15306b}
+.sub{position:absolute;left:50%;top:196px;transform:translateX(-50%) rotate(-.6deg);white-space:nowrap;background:#f4c9ea;padding:3px 26px 0;border-radius:14px 22px 12px 26px;font-weight:700;font-size:25px;color:#4a1458;box-shadow:0 2px 0 #c98abb}
+.slim{height:74px;display:flex;align-items:center;gap:16px}.slim b{font-size:40px;line-height:1;color:#6b1010;background:linear-gradient(#fff0 52%,#ffe36e 52% 92%,#fff0 92%);padding:6px 12px 0}
+.slim span{margin-left:auto;font-weight:700;font-size:25px;color:#fff;background:#d8474f;border-radius:20px 14px 22px 12px;padding:5px 18px 0;transform:rotate(1.2deg)}
+.slim small{font-size:24px;color:#4a5170;padding-top:8px}
+.col{position:absolute;width:506px}
+.s{position:relative;padding:36px 12px 8px 14px;margin-top:20px}
+.s:before{content:"";position:absolute;inset:16px 0 0;background:var(--b);border:3px solid var(--c);border-radius:22px 34px 20px 30px/30px 20px 34px 22px;filter:url(#rough)}
+.s>*{position:relative}.s h3{position:absolute;left:10px;top:-8px;max-width:478px;font-size:31px;line-height:1.12;font-weight:700;color:#23123d;background:var(--h);padding:9px 20px 1px 12px;border-radius:16px 24px 14px 26px/22px 14px 26px 16px;box-shadow:0 0 0 2.5px var(--c),2px 5px 0 #0001;display:flex;gap:9px;align-items:center;white-space:nowrap}
+.s h3 i{font-style:normal;font-size:31px;margin-top:-7px}
+.l{padding-left:27px;position:relative;margin:3px 0 4px;overflow-wrap:break-word}.l:before{content:"";position:absolute;left:3px;top:7px;width:17px;height:17px;background:var(--m);clip-path:polygon(0 0,100% 50%,0 100%,28% 50%)}
+.v .l:before{clip-path:none;background:none;width:9px;height:17px;left:7px;top:4px;border:solid #1c9a3f;border-width:0 4.5px 4.5px 0;transform:rotate(38deg);border-radius:2px}
+.l b,.l em{font-weight:700;font-style:normal}.l b{color:#7a1620}.l em{color:#cf1d2c}
+.p{float:right;text-align:center;margin:2px -2px 2px 8px;position:relative;z-index:2}.p img{display:block;margin:auto;filter:drop-shadow(1px 3px 2px #0003)}
+.emo{font:84px/1.15 "Noto Color Emoji","Segoe UI Emoji";margin:4px 2px 0 10px;filter:drop-shadow(1px 4px 3px #0003)}
+.p span,.big span{display:inline-block;font-weight:700;font-size:20px;line-height:1.05;background:#fff3a6;border:2px solid #d9b63d;border-radius:12px 9px 14px 8px;padding:5px 9px 0;margin-top:2px;color:#3a2a00;max-width:190px}
+.big{position:relative;margin-top:16px;text-align:center}.big img{width:100%;height:calc(100% - 4px);object-fit:cover;object-position:50% 82%;border-radius:26px;-webkit-mask:radial-gradient(120% 120% at 50% 50%,#000 58%,#0000 82%)}
+.big span{position:absolute;left:50%;bottom:6px;transform:translateX(-50%) rotate(-1deg);max-width:92%;font-size:23px;padding:6px 16px 0;white-space:nowrap}
+.duo{display:flex;justify-content:space-evenly;align-items:flex-end;margin-top:16px}.duo .p{float:none;margin:0}
+table{width:100%;border-collapse:collapse;font-size:23.5px;line-height:1.16;background:#fffd}td,th{border:2px solid var(--c);padding:7px 7px 1px;vertical-align:middle;overflow-wrap:break-word}th{background:var(--h);font-weight:700;color:#23123d;text-align:left}td:first-child{font-weight:700;color:#7a1620}
+.q .l{padding-left:38px;margin:4px 0 5px;line-height:1.22;font-size:.95em}.q .l:before{content:attr(n);background:var(--m);clip-path:none;color:#fff;font-size:18px;line-height:29px;font-weight:700;text-align:center;border-radius:50%;width:28px;height:27px;left:0;top:1px}
+.tip{margin-top:18px;background:#fff2a8;border:3px solid #e2b32b;border-radius:18px 26px 16px 24px;padding:10px 14px 3px;font-size:25px;line-height:1.24}.tip b{color:#b3121f}
+#ft{position:absolute;left:0;right:0;bottom:0;height:52px;background:#15306b;color:#fff;display:flex;align-items:center;gap:12px;padding:0 24px;font-weight:700;font-size:24px}
+#ft img{height:42px;width:42px;border-radius:50%;background:#fff}#ft u{text-decoration:none;padding-top:7px}#ft .r{margin-left:auto;color:#ffe36e}
+</style><body><svg width="0" height="0" style="position:absolute"><filter id="rough" x="-3%" y="-3%" width="106%" height="106%"><feTurbulence type="fractalNoise" baseFrequency=".018" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter>
+<filter id="torn" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="9"/><feDisplacementMap in="SourceGraphic" scale="15"/></filter></svg><div id="pg"></div>
+<script>
+const C=[['#e070a8','#ffd3e6','#fff4f9','#d0337c'],['#8f6fd6','#ddd0fb','#f8f5ff','#6b3fc4'],['#4fae5a','#c9f0c4','#f4fdf2','#2f8f3c'],['#e0a92e','#ffe48a','#fffaea','#d07a00'],['#3f9fd8','#bfe6fb','#f1faff','#1c78bd'],['#ee8650','#ffd6b8','#fff6ef','#d9531c'],['#2fae9f','#bdf0e6','#f0fdfa','#12857a']];
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\*(.+?)\*/g,'<em>$1</em>').replace(/\*/g,''),fit=(e,a,b,ok)=>{let z=a;do e.style.fontSize=z+'px';while(!ok()&&--z>=b);return ok()};
+let L,PAGES,COL=506;const FT=60;
+const SZ={},box=(c,w,h)=>{const[a,b]=SZ[c.id],k=Math.min(w/a,h/b);return`width:${Math.round(a*k)}px;height:${Math.round(b*k)}px`};
+const li=x=>`<div class="l">${x[1]?`<b>${esc(x[0])}</b> – ${esc(x[1])}`:esc(x[0]??x)}</div>`;
+// blocks: every section of the lesson, cut into pieces that fit half a column
+function blocks(){
+ const B=[],used=new Set(),want=t=>{const c=L.cuts.find(c=>!used.has(c.id)&&new RegExp(c.re).test(t));if(c)used.add(c.id);return c};let k=0;
+ const pic=(c,w=150)=>c?`<div class="p"><img src="lessons/cut/${c.id}.webp" style="${box(c,w,w)}"><span>${c.cap}</span></div>`:'';
+ const card=(icon,head,body,cls='',cont=0)=>{const c=C[k++%C.length];B.push({html:`<div class="s ${cls}" style="--c:${c[0]};--h:${c[1]};--b:${c[2]};--m:${c[3]}"><h3><i>${icon}</i>${esc(head)}</h3>${body}<div style="clear:both"></div></div>`,after:cont?B[B.length-1]:null,q:cls=='q'})};
+ L.secs.forEach((s,i)=>{const all=[...s.items,...s.more.map(x=>[x])],n=Math.ceil(all.length/6);for(let j=0;j<n;j++){const part=all.slice(Math.round(j*all.length/n),Math.round((j+1)*all.length/n)),t=part.map(x=>x.join(' ')).join(' ');
+  const a=want(part[0].join(' '))||want((j?'':s.head)+' '+t),half=Math.ceil(part.length/2),b=part.length>3&&want(part.slice(half).map(x=>x.join(' ')).join(' '));
+  const art=a?pic(a):j?'':`<div class="p emo">${s.icon}</div>`;card(s.icon,j?s.head+' (आगे)':s.head,art+part.slice(0,b?half:99).map(li).join('')+(b?pic(b,136)+part.slice(half).map(li).join(''):''),i%2?'v':'',j)}});
+ for(const t of L.tabs){if(t.table)card('📋',t.head.replace(/ \(.*/,''),`<table>${t.table.map((r,i)=>`<tr>${r.map(c=>i?`<td>${esc(c)}</td>`:`<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table>`);
+  else for(let j=0;j<t.points.length;j+=5){const p=t.points.slice(j,j+5);if(p.length>1||!j)card('📌',t.head.replace(/ \(.*/,'')+(j?' (आगे)':''),pic(want(p.join(' ')))+p.map(x=>li([x])).join(''),'',j)}}
+ for(let j=0;j<L.qa.length;j+=7){const p=L.qa.slice(j,j+7);if(p.length<4&&j)break;card('❓','परीक्षा में पूछे गए प्रश्न',p.map((x,i)=>`<div class="l" n="${j+i+1}">${esc(x[0])} <em>${esc(x[1])}</em></div>`).join(''),'q',j)}
+ card('⚡','एक नज़र में रिवीज़न',`<table>${L.rev.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`);
+ B.spare=L.cuts.filter(c=>!used.has(c.id));return B}
+function measure(B){const m=document.createElement('div');m.className='col';m.style.visibility='hidden';document.body.append(m);for(const b of B){m.innerHTML=b.html;const h=m.querySelector('h3');if(h)fit(h,31,20,()=>h.scrollWidth<=480);b.html=m.innerHTML;b.h=m.firstChild.offsetHeight+20;b.wide=[...m.querySelectorAll('td,th')].some(x=>x.scrollWidth>x.clientWidth+1)}m.remove()}
+// fills two columns page by page; when the next piece does not fit, a later one that fits is taken first
+function pack(B,start){const P=[];let q=B.slice(),n=0;while(q.length){const top=n?88:start,H=1350-FT-top,c=[[],[]],u=[0,0];for(;;){const a=u[0]<=u[1]?0:1;let hit=-1,at=a;for(const s of[a,1-a]){hit=q.slice(0,7).findIndex(b=>u[s]+b.h<=H&&!q.includes(b.after));if(hit>=0){at=s;break}}if(hit<0)break;const b=q.splice(hit,1)[0];c[at].push(b);u[at]+=b.h}
+  if(!c[0].length&&!c[1].length)throw new Error('block too tall');P.push({c,left:[H-u[0],H-u[1]],top});n++}return P}
+async function setup(l){L=l;await Promise.all([document.fonts.load('400 26px K','क'),document.fonts.load('700 26px K','क'),...l.cuts.map(async c=>{const i=new Image();i.src=`lessons/cut/${c.id}.webp`;await i.decode();SZ[c.id]=[i.naturalWidth,i.naturalHeight]})]);document.body.className=L.n%2?'':'ruled';COL=L.n%2?506:494;const st=document.createElement('style');st.textContent=`.col{width:${COL}px}`;document.head.append(st);let B,P,best;
+ // the text size that fills the last page best; Instagram takes ten pictures at most, so the end of the question list goes when there are more
+ for(const f of[32,31,30,29,28,27]){document.body.style.fontSize=f+'px';const b=blocks();measure(b);let p=pack(b,262);while(f==27&&p.length>10){let i=b.length-1;while(i>=0&&!b[i].q)i--;if(i<0)break;b.splice(i,1);p=pack(b,262)}
+  const last=p[p.length-1],all=2*(1350-FT-last.top),fill=1-(last.left[0]+last.left[1])/all,score=p.length>10?-9:Math.min(fill,.9)+f*.012;if(!best||score>best.score)best={score,f,b,p}}
+ document.body.style.fontSize=best.f+'px';B=best.b;P=best.p;
+ PAGES=P;let qn=0;P.forEach(p=>p.c.forEach(c=>c.forEach(b=>{if(b.q)b.html=b.html.replace(/ n="\d+"/g,()=>` n="${++qn}"`)})));let pi=0;const spare=B.spare;
+ for(const p of P)p.c.forEach((c,s)=>{let left=p.left[s];const fill=[];while(left>=150){if(left>=230||!spare.length){const h=Math.min(left-22,330);if(h<130||pi>=L.scenes.length+1)break;const x=L.scenes[pi++%L.scenes.length];fill.push({html:`<div class="big" style="height:${h}px"><img src="lessons/pic/${x.id}.jpg">${x.cap?`<span>${x.cap}</span>`:''}</div>`});left-=h+18}
+   else{const two=spare.splice(0,2);fill.push({html:`<div class="duo">${two.map(c=>`<div class="p"><img src="lessons/cut/${c.id}.webp" style="${box(c,150,left-62)}"><span>${c.cap}</span></div>`).join('')}</div>`});left=0}}
+  fill.forEach((f,i)=>c.splice(Math.min(c.length,1+i*2),0,f));p.gap=p.gap||[];p.gap[s]=Math.max(0,Math.min(26,left/(c.length||1)))});
+ const bad=B.filter(b=>b.wide).map(b=>'table');return{pages:P.length,font:best.f,fill:+best.score.toFixed(2),bad}}
+async function show(i){const p=PAGES[i],n=PAGES.length,ruled=document.body.className;const A=L.scenes[0],Z=L.scenes[1]||A;
+ $('#pg').innerHTML=(ruled?Array.from({length:19},(_,k)=>`<svg class="hole" style="top:${28+k*71}px" viewBox="0 0 56 22"><circle cx="44" cy="12" r="8" fill="#3b3b46"/><path d="M0 9Q22-4 44 11" stroke="#8d8d99" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M0 7Q22-6 43 9" stroke="#fff9" stroke-width="2" fill="none"/></svg>`).join(''):`<div class="wash" style="left:-90px;top:300px;width:420px;height:420px;background:${C[i%7][1]}"></div><div class="wash" style="right:-120px;bottom:60px;width:480px;height:480px;background:${C[(i+3)%7][1]}"></div>`)
+ +`<div id="top">${i?`<div class="slim"><b>${esc(L.title)}</b><small>${esc(L.subject)}</small><span>पेज ${i+1} / ${n}</span></div>`:`<div class="ban"><img class="sc sl" src="lessons/pic/${A.id}.jpg"><img class="sc sr" src="lessons/pic/${Z.id}.jpg"><div class="par"><svg viewBox="0 0 684 176" preserveAspectRatio="none"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#fbeac4"/><stop offset=".55" stop-color="#f2d59a"/><stop offset="1" stop-color="#dcae62"/></linearGradient></defs><g filter="url(#torn)"><rect x="6" y="10" width="672" height="160" rx="22" fill="#8a5a22" opacity=".45"/><rect x="4" y="4" width="672" height="160" rx="22" fill="url(#g)" stroke="#8a5a22" stroke-width="5"/></g></svg><h1>${esc(L.title)}</h1><h2>${esc(L.subject)} · परीक्षा के लिए पूरे नोट्स</h2></div><div class="sub">${esc(L.hook.length<46?L.hook:'पूरा टॉपिक एक ही पोस्ट में · सेव कर लो')}</div></div>`}</div>`
+ +p.c.map((c,s)=>`<div class="col" style="top:${p.top-14}px;left:${s?1080-COL-22-(ruled?22:0):22}px">${c.map(b=>b.html.replace('class="s','data-g class="s')).join('')}</div>`).join('')
+ +`<div id="ft"><img src="assets/logo.png"><u>Student Ranker App</u><u class="r">${i<n-1?'आगे स्वाइप करें ➜':'सेव करें · दोस्त को भेजें · ऐप Play Store पर'}</u></div>`;
+ document.querySelectorAll('.col').forEach((c,s)=>[...c.children].forEach((e,j)=>{if(j)e.style.marginTop=(parseFloat(getComputedStyle(e).marginTop)+p.gap[s])+'px'}));
+ const h=$('.par h1');if(h)fit(h,88,34,()=>h.scrollWidth<=h.clientWidth&&h.scrollHeight<=h.clientHeight+6);
+ await document.fonts.ready;await Promise.all([...document.images].map(x=>x.decode().catch(()=>{throw new Error('no picture '+x.src)})));
+ return[...document.querySelectorAll('.col')].filter(c=>c.getBoundingClientRect().bottom>1350-44).map(()=>'page '+(i+1)+' overflows')}
+</script>

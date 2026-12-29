@@ -1,57 +1,44 @@
-// Posts to Instagram, Facebook and YouTube with their official APIs.
-//   node post.mjs todo            -> ids that are due now: automatic notes (n5) and reels (r5) as bot.json says, and planned items from plan*.json
-//   node post.mjs post <id> [dir] -> posts (automatic ones from the folder auto.mjs made); a platform without its secrets is skipped
-//   node post.mjs fail <id>       -> an automatic item could not be made: the next run goes on to the next one
+// Posts to Instagram, Facebook and YouTube with their official APIs, every platform at its own time (bot.json, India time):
+//   p5 = notes of day 5 (Instagram, Facebook), q5 = 20 questions (all three), d5 = documentary (all three)
+//   node post.mjs todo            -> what must be made or posted now (it is made up to 100 minutes early, so it goes out on time)
+//   node post.mjs due <id>        -> ends well when the time has come for at least one platform
+//   node post.mjs wait            -> seconds until there is something to do again
+//   node post.mjs post <id> <dir> -> posts what make.mjs made to the platforms whose time has come; one without its secrets is skipped
+//   node post.mjs fail <id>       -> it could not be made; it is tried again later
 // posted.json remembers what went where, so nothing is posted twice.
-import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TOPICS } from './topics.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const BOT = JSON.parse(readFileSync(join(here, 'bot.json'), 'utf8')); // hours between two posts
-const LOG = join(here, 'posted.json');
+const BOT = JSON.parse(readFileSync(join(here, 'bot.json'), 'utf8')), LOG = join(here, 'posted.json');
 const log = existsSync(LOG) ? JSON.parse(readFileSync(LOG, 'utf8')) : [];
-const FROM = '2026-12-28'; // everything planned before this day is already scheduled by hand
-const LATE = 6; // hours; a missed post older than this is dropped
-const plan = readdirSync(here).filter(f => /^plan\d*\.json$/.test(f)).flatMap(f => JSON.parse(readFileSync(join(here, f), 'utf8'))).filter(x => x.date >= FROM);
-const now = process.env.NOW ? new Date(process.env.NOW) : new Date();
-const today = new Date(+now + 5.5 * 3600e3).toISOString().slice(0, 10); // India date
-const hoursLate = (d, t) => (now - new Date(`${d}T${t}:00+05:30`)) / 3600e3;
-const due = (d, t) => hoursLate(d, t) >= 0 && hoursLate(d, t) < LATE;
 const E = process.env, V = E.GRAPH_VERSION || 'v24.0', G = `https://graph.facebook.com/${V}`;
 const STORE = 'https://play.google.com/store/apps/details?id=com.edtech.studentranker';
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-const isAuto = id => /^[nrcv]\d+$/.test(id); // n note, r quiz reel, c lesson in ten pictures, v lesson video
-function item(id, dir) {
-  if (isAuto(id)) { const m = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')); if (m.id !== id) throw new Error('Wrong folder for ' + id); return { ...m, files: m.files.map(f => resolve(dir, f)) }; }
-  const p = plan.find(x => x.id === id); if (!p) throw new Error('Unknown id ' + id);
-  return { ...p, files: p.files.map(f => { const up = join(here, `out/up/${id}.mp4`); return p.kind === 'reel' && existsSync(up) ? up : join(here, f); }) };
-}
+const now = E.NOW ? +new Date(E.NOW) : Date.now(), MIN = 60e3, EARLY = 100 * MIN, TRIES = 8;
+const today = new Date(now + 330 * MIN).toISOString().slice(0, 10); // India date
+const dayNo = Math.round((new Date(today) - new Date(BOT.start)) / 864e5) + 1;
+const at = t => +new Date(`${today}T${t}:00+05:30`);
+const KINDS = [['p', 'note', BOT.notes], ['q', 'reel', BOT.quiz], ['d', 'reel', BOT.film]];
+const sleep = ms => new Promise(r => setTimeout(r, E.FAST ? 1 : ms));
 
 const JOBS = [
-  ['facebook', ['META_PAGE_TOKEN', 'FB_PAGE_ID'], facebook], // first: Instagram takes the reel from Facebook's copy
+  ['facebook', ['META_PAGE_TOKEN', 'FB_PAGE_ID'], facebook],
   ['instagram', ['META_PAGE_TOKEN', 'IG_USER_ID', 'FB_PAGE_ID'], instagram],
   ['youtube', ['YT_CLIENT_ID', 'YT_CLIENT_SECRET', 'YT_REFRESH_TOKEN'], youtube]];
-// notes are pictures, so they do not go to YouTube
-const jobsFor = kind => JOBS.filter(([n, need]) => !(kind === 'note' && n === 'youtube') && need.every(k => E[k]));
+const FN = Object.fromEntries(JOBS.map(([n, , fn]) => [n, fn])), ready = n => JOBS.some(([m, need]) => m === n && need.every(k => E[k]));
 
-const slot = hours => Math.floor((+now / 3600e3 + 5.5) / hours); // counted in India hours: every 3 hours = 0, 3, 6 ... o'clock
-function todo() {
-  const left = (id, kind) => { const e = log.find(x => x.id === id); return jobsFor(kind).some(([n]) => !e?.[n]); };
-  const ids = plan.filter(x => due(x.date, x.time) && left(x.id, x.kind)).map(x => x.id);
-  for (const [k, kind] of [['n', 'note'], ['r', 'reel']]) if (BOT[kind] && jobsFor(kind).length) {
-    const last = log.filter(x => isAuto(x.id) && x.id[0] === k).at(-1);
-    if (!last || Math.floor(last.slot * (last.every || { n: 1, r: 3 }[k]) / BOT[kind]) < slot(BOT[kind])) ids.push(k + (last ? +last.id.slice(1) + 1 : 0)); // if one platform refused it, the next round brings a new one
-  }
-  // lessons: one topic a day from BOT.lessons.start; c5 and v5 are the pictures and the video of day 5. A failed one is tried again, up to 4 times, an hour apart.
-  const L = BOT.lessons, day = L ? Math.round((new Date(today) - new Date(L.start)) / 864e5) + 1 : 0;
-  if (day >= 1 && day <= TOPICS.length) for (const [k, kind, t] of [['c', 'note', L.pictures], ['v', 'reel', L.video]]) {
-    const id = k + day, e = log.find(x => x.id === id), late = hoursLate(today, t);
-    if (late >= 0 && left(id, kind) && jobsFor(kind).length && (e?.tries || 0) < 4 && (!e?.last || +now - e.last > 3300e3)) ids.push(id);
-  }
-  return ids;
+// Every platform of a post is a task of its own, with its own time and its own tries. A refused one is tried again
+// after 10, 20, 40, 60 ... minutes, on its own day only. "make" counts the times the pictures or the video could not be made.
+const find = id => log.find(x => x.id === id), GAP = [10, 20, 40, 60, 90];
+const next = (e, n) => e?.last?.[n] ? e.last[n] + GAP[Math.min(4, e.tries[n] - 1)] * MIN : 0;
+const tasks = (id0 = '') => !BOT.on || dayNo < 1 ? [] : KINDS.flatMap(([k, , times]) => Object.entries(times).map(([n, t]) => ({ id: k + dayNo, n, t: at(t) }))).filter(({ id, n }) => {
+  const e = find(id); return (!id0 || id === id0) && ready(n) && !e?.[n] && (e?.tries?.[n] || 0) < TRIES && (e?.tries?.make || 0) < TRIES; });
+const early = x => Math.max(x.t - EARLY, next(find(x.id), x.n), next(find(x.id), 'make')), exact = x => Math.max(x.t, early(x));
+const todo = () => [...new Set(tasks().filter(x => now >= early(x)).sort((a, b) => a.t - b.t).map(x => x.id))];
+const due = id => tasks(id).filter(x => now >= exact(x)).map(x => x.n);
+function wait() { // seconds until the next moment something happens: making starts, a post is due, or a new try
+  const t = tasks().flatMap(x => [early(x), exact(x)]).filter(x => x > now); return Math.round(Math.min(600, Math.max(15, (Math.min(...t, now + 600e3) - now) / 1000)));
 }
 
 async function call(url, opt = {}) {
@@ -84,6 +71,16 @@ async function igReady(id, t) {
   }
 }
 
+// Now and then Instagram says "not ready" (9007) for something that is ready a moment later.
+async function publish(id, t) {
+  for (let n = 1; ; n++) try { return (await call(`${G}/${E.IG_USER_ID}/media_publish`, form(t, { creation_id: id }))).j.id; } catch (e) {
+    const s = (await call(`${G}/${id}?fields=status_code`, { headers: { Authorization: `Bearer ${t}` } }).catch(() => ({ j: {} }))).j;
+    if (s.status_code === 'PUBLISHED') return (await call(`${G}/${E.IG_USER_ID}/media?limit=1`, { headers: { Authorization: `Bearer ${t}` } })).j.data[0].id; // it did go out
+    if (n >= 6 || !/9007|2207027|not ready|"code":[12]\b/.test(e.message)) throw e;
+    console.log('Instagram: not ready yet, again in', 20 * n, 's'); await sleep(20e3 * n);
+  }
+}
+
 // Instagram often answers 2207076 (upload failed) for a good file, and the next try works. So a reel gets several tries.
 async function instagram(q, file, cache) {
   if (q.kind !== 'reel') return instagramOnce(q, file, cache);
@@ -94,11 +91,6 @@ async function instagram(q, file, cache) {
 }
 async function instagramOnce(q, file, cache) {
   const t = E.META_PAGE_TOKEN, u = E.IG_USER_ID;
-  if (q.kind === 'note' && q.files.length === 1) {
-    const c = (await call(`${G}/${u}/media`, form(t, { image_url: (await photo(q.files[0], cache)).url, caption: q.caption }))).j.id;
-    await igReady(c, t);
-    return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: c }))).j.id;
-  }
   if (q.kind === 'note') {
     const kids = [];
     for (const f of q.files) {
@@ -107,20 +99,17 @@ async function instagramOnce(q, file, cache) {
     }
     const c = (await call(`${G}/${u}/media`, form(t, { media_type: 'CAROUSEL', children: kids.join(','), caption: q.caption }))).j.id;
     await igReady(c, t);
-    return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: c }))).j.id;
+    return publish(c, t);
   }
-  // 1) direct upload of our own file (now encoded 48 kHz AAC, H.264 high@4.2, as Instagram asks)
+  // 1) direct upload of our own file
   try {
     const { j } = await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', upload_type: 'resumable', caption: q.caption, share_to_feed: 'true' }));
     await upload(j.uri || `https://rupload.facebook.com/ig-api-upload/${V}/${j.id}`, t, file);
     await igReady(j.id, t);
-    return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: j.id }))).j.id;
-  } catch (e) {
-    if (!cache.fbVideo) throw e;
-    console.log('Instagram direct upload failed, trying the Facebook copy:', e.message);
-  }
-  // 2) give Instagram the public copy on Facebook, but only after Facebook has finished processing it
-  let src;
+    return publish(j.id, t);
+  } catch (e) { console.log('Instagram direct upload failed, trying a copy on Facebook:', e.message); }
+  // 2) let Instagram fetch the film from Facebook: the post there if it is already out, or else a hidden copy that is only made for this
+  const own = !cache.fbVideo; if (own) cache.fbVideo = await fbVideo(file, { title: 'copy', published: 'false' }); let src;
   for (let i = 0; i < 60 && !src; i++) {
     const v = (await call(`${G}/${cache.fbVideo}?fields=source,status`, { headers: { Authorization: `Bearer ${t}` } })).j;
     if (v.status?.video_status === 'ready' && v.source) src = v.source; else await sleep(10000);
@@ -128,7 +117,13 @@ async function instagramOnce(q, file, cache) {
   if (!src) throw new Error('Facebook copy not ready for Instagram');
   const c = (await call(`${G}/${u}/media`, form(t, { media_type: 'REELS', video_url: src, caption: q.caption, share_to_feed: 'true' }))).j.id;
   await igReady(c, t);
-  return (await call(`${G}/${u}/media_publish`, form(t, { creation_id: c }))).j.id;
+  return publish(c, t);
+}
+
+// the reels address of Facebook takes 90 seconds at most; the normal video address has no such limit
+async function fbVideo(file, o) {
+  const b = new FormData(); b.append('access_token', E.META_PAGE_TOKEN); for (const k in o) b.append(k, o[k]); b.append('source', new Blob([file], { type: 'video/mp4' }), 'video.mp4');
+  return (await call(`https://graph-video.facebook.com/${V}/${E.FB_PAGE_ID}/videos`, { method: 'POST', body: b })).j.id;
 }
 
 const fbText = q => q.caption.replace(' (लिंक bio में)', '') + `\n\n${STORE}`;
@@ -139,10 +134,7 @@ async function facebook(q, file, cache) {
     for (const [i, f] of q.files.entries()) o[`attached_media[${i}]`] = JSON.stringify({ media_fbid: (await photo(f, cache)).id });
     return (await call(`${G}/${p}/feed`, form(t, o))).j.id;
   }
-  const { j } = await call(`${G}/${p}/video_reels`, form(t, { upload_phase: 'start' }));
-  await upload(j.upload_url, t, file);
-  await call(`${G}/${p}/video_reels`, form(t, { upload_phase: 'finish', video_id: j.video_id, video_state: 'PUBLISHED', description: fbText(q) }));
-  return j.video_id;
+  return fbVideo(file, { title: q.title.replace(/ #shorts/, ''), description: fbText(q) });
 }
 
 async function youtube(q, file) {
@@ -157,27 +149,28 @@ async function youtube(q, file) {
   return v.id;
 }
 
-const [cmd, id, dir] = process.argv.slice(2), save = () => writeFileSync(LOG, JSON.stringify(log.slice(-3000), null, 1) + '\n');
-const start = id => ({ date: today, id, ...(/^[nr]\d/.test(id) && { slot: slot(BOT[id[0] === 'n' ? 'note' : 'reel']), every: BOT[id[0] === 'n' ? 'note' : 'reel'] }) });
+const [cmd, id, dir] = process.argv.slice(2), save = () => writeFileSync(LOG, JSON.stringify(log.slice(-2000), null, 1) + '\n');
+const entry = id => { let e = log.find(x => x.id === id); if (!e) log.push(e = { date: today, id }); return e; };
+const tried = (e, n) => { (e.tries ||= {})[n] = (e.tries[n] || 0) + 1; (e.last ||= {})[n] = now; };
 if (cmd === 'todo') console.log(todo().join(' '));
-else if (cmd === 'fail' && /^[cv]/.test(id)) { const e = log.find(x => x.id === id) || start(id); if (!log.includes(e)) log.push(e); e.tries = (e.tries || 0) + 1; e.last = +now; save(); }
-else if (cmd === 'fail') { if (!log.some(x => x.id === id)) { log.push({ ...start(id), failed: true }); save(); } }
+else if (cmd === 'wait') console.log(wait());
+else if (cmd === 'due') { const d = due(id); console.log(id, d.length ? 'now: ' + d.join(', ') : 'is ready, its time has not come'); process.exitCode = d.length ? 0 : 1; }
+else if (cmd === 'fail') { tried(entry(id), 'make'); save(); }
 else if (cmd === 'post') {
-  const q = item(id, dir), bytes = q.files.map(f => readFileSync(f));
+  const m = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')); if (m.id !== id) throw new Error('Wrong folder for ' + id);
+  const q = { ...m, files: m.files.map(f => resolve(dir, f)) }, bytes = q.files.map(f => readFileSync(f));
   if (!bytes.length || bytes.some(b => b.length < 50000)) throw new Error('Files missing or broken for ' + id);
-  const e = log.find(x => x.id === id) || start(id), cache = {}, jobs = jobsFor(q.kind);
   // META_PAGE_TOKEN may be a long-lived user token: swap it for the page's own token (hidden in the log)
   if (E.META_PAGE_TOKEN && E.FB_PAGE_ID) try {
     const { j } = await call(`${G}/${E.FB_PAGE_ID}?fields=access_token`, { headers: { Authorization: `Bearer ${E.META_PAGE_TOKEN}` } });
     if (j.access_token) { if (E.GITHUB_ACTIONS) console.log('::add-mask::' + j.access_token); E.META_PAGE_TOKEN = j.access_token; }
   } catch (err) { console.log('page token lookup skipped:', err.message); }
-  if (!jobs.length) console.log(id, 'skipped: no platform is connected yet');
-  else if (!log.includes(e)) { log.push(e); save(); }
-  if (/^[cv]/.test(id) && jobs.length) { e.tries = (e.tries || 0) + 1; e.last = Date.now(); save(); }
-  for (const [name, , fn] of jobs) {
-    if (e[name]) { console.log(id, name, 'already posted'); continue; }
-    if (q.kind === 'reel' && e.facebook) cache.fbVideo = e.facebook;
-    try { e[name] = await fn(q, bytes[0], cache); save(); console.log(id, name, 'posted', e[name]); }
-    catch (err) { process.exitCode = 1; console.log(`::error::${id} ${name} failed: ${err.message}`); }
+  const names = due(id), cache = {}, e = entry(id); e.topic = q.topic;
+  if (!names.length) console.log(id, 'nothing is due');
+  for (const n of names) {
+    tried(e, n); save(); if (q.kind === 'reel' && e.facebook) cache.fbVideo = e.facebook;
+    try { e[n] = await FN[n](q, bytes[0], cache); console.log(id, n, 'posted', e[n]); }
+    catch (err) { process.exitCode = 1; console.log(`::error::${id} ${n} failed: ${err.message}`); }
+    save();
   }
-} else { console.error('Use: todo | post <id> [dir] | fail <id>'); process.exitCode = 2; }
+} else { console.error('Use: todo | due <id> | wait | post <id> <dir> | fail <id>'); process.exitCode = 2; }

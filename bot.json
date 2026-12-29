@@ -1,1 +1,7 @@
-{ "note": 1, "reel": 6, "lessons": { "start": "2026-12-26", "pictures": "10:00", "video": "18:00" } }
+{
+  "on": true,
+  "start": "2026-12-30",
+  "notes": { "instagram": "05:00", "facebook": "07:30" },
+  "quiz": { "instagram": "08:00", "facebook": "10:30", "youtube": "13:00" },
+  "film": { "instagram": "15:30", "facebook": "18:00", "youtube": "20:30" }
+}
