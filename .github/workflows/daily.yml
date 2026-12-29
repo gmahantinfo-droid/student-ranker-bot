@@ -36,7 +36,17 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -q edge-tts==7.3.1 numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-color-emoji
+      # ffmpeg comes with pip: Ubuntu's own packages once took 30 minutes on a slow server (29 Dec 2026), so they are only asked for the emoji font if it is missing
+      - timeout-minutes: 15
+        run: |
+          for i in 1 2 3; do timeout 120 pip install -q edge-tts==7.3.1 numpy imageio-ffmpeg && break; done
+          mkdir -p ~/bin && ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" ~/bin/ffmpeg && echo ~/bin >> "$GITHUB_PATH"
+          for i in 1 2 3; do
+            fc-list | grep -qi coloremoji && break
+            sudo timeout 60 apt-get -qq update || true; sudo timeout 90 apt-get -qq install -y fonts-noto-color-emoji || sudo dpkg --configure -a || true
+          done
+          python -c "import edge_tts, numpy" && ~/bin/ffmpeg -version | head -1 && ~/bin/ffmpeg -v error -encoders | grep -c libx264
+          fc-list | grep -i coloremoji || echo "::warning::no emoji font"
       - if: inputs.mode == 'test'
         run: for k in p q d; do node make.mjs $k${{ inputs.day }} out/$k; done
       - if: inputs.mode == 'test'
